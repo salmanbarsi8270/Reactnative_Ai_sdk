@@ -1,0 +1,7 @@
+- [x] Replace axios with fetch in sendMessage function
+- [x] Implement stream reading with response.body.getReader()
+- [x] Parse SSE data and accumulate assistant content progressively
+- [x] Update messages state on each chunk for live display
+- [x] Handle done signal to stop loading
+- [x] Improve error handling for stream errors
+- [x] Test streaming functionality

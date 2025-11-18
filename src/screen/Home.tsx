@@ -1,9 +1,10 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView, Animated, Dimensions, ActivityIndicator, Platform, Alert,} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import axios from "axios";
 import { LinearGradient } from "expo-linear-gradient";
 import { AntDesign, FontAwesome5, Ionicons } from "@expo/vector-icons";
+
 import CustomDrawer from "../components/CustomDrawer";
 import Codeblock from "../components/Codeblock";
 
@@ -16,59 +17,104 @@ export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [draweropen, setdraweropen] = useState(false)
+  const [draweropen, setdraweropen] = useState(false);
+  const [streamingMessage, setStreamingMessage] = useState<string | null>(null);
   const scrollViewRef = useRef<ScrollView>(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(50)).current;
 
   useEffect(() => {
-    // Animate in on component mount
-    Animated.parallel([ Animated.timing(fadeAnim, { toValue: 1, duration: 800, useNativeDriver: true,  }), Animated.timing(slideAnim, { toValue: 0, duration: 600, useNativeDriver: true,  }),]).start();}, []);
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+      Animated.timing(slideAnim, { toValue: 0, duration: 600, useNativeDriver: true }),
+    ]).start();
+  }, []);
 
-  const sendMessage = async () => {
+  const scrollToBottom = useCallback(() => {
+    scrollViewRef.current?.scrollToEnd({ animated: true });
+  }, []);
+
+  const sendMessage = useCallback(async () => {
     if (!input.trim() || loading) return;
 
-    // Add user message with animation
     const newUserMessage: Message = { role: "user", content: input };
     setMessages(prev => [...prev, newUserMessage]);
-    
+
     const userInput = input;
     setInput("");
     setLoading(true);
+    setStreamingMessage("");
 
-    // Scroll to bottom
-    setTimeout(() => {
-      scrollViewRef.current?.scrollToEnd({ animated: true });
-    }, 100);
+    scrollToBottom();
 
     try {
-      const res = await axios.post("http://192.168.1.94:3000/chat", {prompt: userInput,});
+      let accumulatedContent = "";
 
-      const aiReply = res.data.reply || "I couldn't process that request.";
+      const response = await fetch(
+        `https://backendchatbot-rho.vercel.app/chat?prompt=${encodeURIComponent(userInput)}`,
+        {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        }
+      );
 
-      // Add AI message with slight delay for natural feel
-      setTimeout(() => {
-        setMessages(prev => [...prev, { role: "assistant", content: aiReply }]);
-        setLoading(false);
-        
-        // Scroll to bottom after AI response
-        setTimeout(() => {
-          scrollViewRef.current?.scrollToEnd({ animated: true });
-        }, 100);
-      }, 500);
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
 
-    } catch (err) {
-      console.log("API error", err);
+      // React Native compatible - use text()
+      const text = await response.text();
+      const lines = text.split("\n");
+
+      for (const line of lines) {
+        if (line.startsWith("data: ")) {
+          const dataStr = line.slice(6).trim();
+          if (!dataStr) continue;
+
+          try {
+            const data = JSON.parse(dataStr);
+
+            if (data.content) {
+              accumulatedContent += data.content;
+              setStreamingMessage(accumulatedContent);
+              scrollToBottom();
+
+              // Small delay for visual streaming effect
+              await new Promise(resolve => setTimeout(resolve, 30));
+            }
+
+            if (data.done) {
+              setMessages(prev => [...prev, { role: "assistant", content: accumulatedContent }]);
+              setStreamingMessage(null);
+              setLoading(false);
+              return;
+            }
+
+            if (data.error) {
+              throw new Error(data.error);
+            }
+          } catch (parseError) {
+            console.error("Parse error:", parseError);
+          }
+        }
+      }
+
+      setLoading(false);
+
+    } catch (err: any) {
+      console.log("API error:", err);
       setMessages(prev => [
         ...prev,
-        { 
-          role: "assistant", 
-          content: "⚠️ Sorry, I'm having trouble connecting right now. Please try again." 
+        {
+          role: "assistant",
+          content: "⚠️ Connection error. Please try again.",
         },
       ]);
       setLoading(false);
     }
-  };
+  }, [input, loading, scrollToBottom]);
 
   function clear() {
     Alert.alert("Clear Chat", "Are you sure you want to clear the chat history?", [
@@ -122,8 +168,23 @@ export default function Chat() {
               </Animated.View>
             ))}
 
+            {/* Streaming Message */}
+            {streamingMessage && streamingMessage.trim() !== "" && (
+              <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }]}} className="mb-4 items-start">
+                <View className="flex-row max-w-[85%] items-end">
+                  <LinearGradient colors={["#3b82f6", "#8b5cf6"]} style={{borderRadius:25}} className="w-8 h-8 rounded-full items-center justify-center mr-2 mt-1">
+                    <FontAwesome5 name="brain" size={16} color="white" />
+                  </LinearGradient>
+
+                  <LinearGradient colors={["#1f2937", "#374151"]} style={{borderRadius: 16, borderBottomLeftRadius: 0,}} className="p-4 rounded-3xl shadow-lg shadow-black/30">
+                    <Codeblock text={streamingMessage} />
+                  </LinearGradient>
+                </View>
+              </Animated.View>
+            )}
+
             {/* Typing Indicator */}
-            {loading && (
+            {loading && !streamingMessage && (
               <View className="flex-row items-start mb-4">
                 <LinearGradient colors={["#3b82f6", "#8b5cf6"]} className="w-8 h-8 rounded-full items-center justify-center mr-2" >
                   <FontAwesome5 name="brain" size={16} color="white" />
