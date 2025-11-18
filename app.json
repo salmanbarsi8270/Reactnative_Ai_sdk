@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Chatbot",
+    "slug": "Chatbot",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/ai.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false,
+      "package": "com.salman8270.Chatbot"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c11520a3-f8bd-4452-b8be-3950f4216c24"
+      }
+    }
+  }
+}
